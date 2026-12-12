@@ -1,0 +1,199 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAX AI - Market Intelligence</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07090d;color:#eee;font-family:Arial}
+header{padding:20px;background:#0c1017;border-bottom:1px solid #292318}
+h1{color:#d9ad48;margin:0}
+main{max-width:1100px;margin:auto;padding:15px}
+.panel{background:#10151e;border:1px solid #292e38;border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+select,button,input{background:#171e29;color:white;border:1px solid #444;padding:12px;border-radius:8px}
+button{background:#b58a30;color:black;font-weight:bold}
+#chart{height:340px}
+.signal{font-size:30px;color:#e3bd62;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.metric{background:#0b1017;padding:12px;border-radius:8px}
+.metric b{display:block;margin-top:8px}
+.green{color:#24cf91}.red{color:#ff626c}
+small,.muted{color:#9299a5}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px;border-bottom:1px solid #292e38;text-align:left}
+</style>
+</head>
+<body>
+<header>
+<h1>MAX AI</h1>
+<small>UNIVERSAL MARKET INTELLIGENCE</small>
+</header>
+<main>
+<div class="panel">
+<div class="row">
+<select id="symbol">
+<option>XAU/USD</option>
+<option>EUR/USD</option>
+<option>GBP/USD</option>
+<option>USD/JPY</option>
+<option>BTC/USD</option>
+<option>ETH/USD</option>
+<option>SOL/USD</option>
+<option>AAPL</option>
+<option>TSLA</option>
+</select>
+<button onclick="scan()">SCAN LIVE MARKET</button>
+</div>
+<p id="message" class="muted">Waiting for live market connection...</p>
+</div>
+
+<div class="panel">
+<small>MARKET SIGNAL</small>
+<div id="signal" class="signal">WAITING</div>
+<p id="updated" class="muted">No scan yet</p>
+<p id="explanation" class="muted">Technical analysis only. No guaranteed predictions.</p>
+</div>
+
+<div class="panel">
+<h3>LIVE CANDLESTICK CHART</h3>
+<div id="chart"></div>
+</div>
+
+<div class="panel">
+<h3>TECHNICAL ANALYSIS</h3>
+<div class="grid" id="metrics">
+<div class="metric">Price<b>--</b></div>
+<div class="metric">RSI<b>--</b></div>
+<div class="metric">EMA 20<b>--</b></div>
+<div class="metric">EMA 50<b>--</b></div>
+<div class="metric">Support<b>--</b></div>
+<div class="metric">Resistance<b>--</b></div>
+</div>
+</div>
+
+<div class="panel">
+<h3>TIMEFRAME CONFIRMATION</h3>
+<table>
+<thead><tr><th>Timeframe</th><th>Direction</th><th>Score</th></tr></thead>
+<tbody id="timeframes"><tr><td colspan="3">Waiting for scan</td></tr></tbody>
+</table>
+</div>
+
+<div class="panel">
+<h3>DEMO ACCOUNT</h3>
+<p>Virtual balance: <b id="balance" class="signal">$10,000</b></p>
+<p class="muted">Practice only. No real orders.</p>
+<input id="amount" type="number" value="100" min="1">
+<button onclick="demoTrade()">RECORD DEMO TRADE</button>
+<button onclick="resetDemo()">RESET</button>
+<p id="demoMessage" class="muted"></p>
+</div>
+
+<div class="panel">
+<h3>SCAN HISTORY</h3>
+<div id="history" class="muted">No scans yet.</div>
+</div>
+
+<div class="panel">
+<h3>MAX AI INFORMATION</h3>
+<p class="muted">Live market analysis, educational signals and virtual trading practice. Signals can be wrong and are not guarantees of profit.</p>
+</div>
+</main>
+
+<script>
+let chart,series;
+let balance=10000;
+let history=[];
+
+function initChart(){
+const el=document.getElementById("chart");
+chart=LightweightCharts.createChart(el,{
+width:el.clientWidth,
+height:340,
+layout:{background:{color:"#10151e"},textColor:"#ccc"},
+grid:{vertLines:{color:"#202631"},horzLines:{color:"#202631"}},
+timeScale:{timeVisible:true}
+});
+series=chart.addCandlestickSeries({
+upColor:"#16b981",
+downColor:"#ef5350",
+borderUpColor:"#16b981",
+borderDownColor:"#ef5350",
+wickUpColor:"#16b981",
+wickDownColor:"#ef5350"
+});
+window.addEventListener("resize",()=>chart.applyOptions({width:el.clientWidth}));
+}
+
+function fmt(n){
+return n==null?"--":Number(n).toFixed(4);
+}
+
+async function scan(){
+const btn=document.querySelector("button");
+document.getElementById("message").textContent="Fetching live market data...";
+document.getElementById("signal").textContent="ANALYSING";
+try{
+const symbol=document.getElementById("symbol").value;
+const res=await fetch("/.netlify/functions/scan?symbol="+encodeURIComponent(symbol));
+const data=await res.json();
+if(!res.ok)throw new Error(data.error||"Live data unavailable.");
+
+series.setData(data.candles.map(c=>({
+time:c.time,open:c.open,high:c.high,low:c.low,close:c.close
+})));
+chart.timeScale().fitContent();
+
+const sig=document.getElementById("signal");
+sig.textContent=data.signal;
+sig.className="signal "+(data.signal==="BUY"?"green":data.signal==="SELL"?"red":"");
+
+document.getElementById("updated").textContent="Last candle: "+data.updatedAt;
+document.getElementById("message").textContent="Live analysis received.";
+document.getElementById("explanation").textContent=data.explanation;
+
+const a=data.timeframes[0];
+document.getElementById("metrics").innerHTML=[
+["Price",a.price],["RSI",a.rsi],["EMA 20",a.ema20],
+["EMA 50",a.ema50],["Support",a.support],["Resistance",a.resistance]
+].map(x=>'<div class="metric">'+x[0]+'<b>'+fmt(x[1])+'</b></div>').join("");
+
+document.getElementById("timeframes").innerHTML=data.timeframes.map(t=>
+"<tr><td>"+t.interval+"</td><td>"+t.bias+"</td><td>"+t.score+"</td></tr>"
+).join("");
+
+history.unshift(symbol+" - "+data.signal+" - "+data.updatedAt);
+history=history.slice(0,8);
+document.getElementById("history").innerHTML=history.map(x=>"<p>"+x+"</p>").join("");
+
+}catch(e){
+document.getElementById("signal").textContent="NO SIGNAL";
+document.getElementById("message").textContent="LIVE DATA ERROR: "+e.message;
+}
+}
+
+function demoTrade(){
+const amount=Number(document.getElementById("amount").value);
+if(amount<=0||amount>balance){
+document.getElementById("demoMessage").textContent="Invalid virtual amount.";
+return;
+}
+balance-=amount;
+document.getElementById("balance").textContent="$"+balance.toFixed(2);
+document.getElementById("demoMessage").textContent="Virtual practice amount recorded.";
+}
+
+function resetDemo(){
+balance=10000;
+document.getElementById("balance").textContent="$10,000.00";
+document.getElementById("demoMessage").textContent="Demo balance reset.";
+}
+initChart();
+</script>
+</body>
+</html>
+
